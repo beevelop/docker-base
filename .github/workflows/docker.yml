@@ -1,137 +1,137 @@
 name: Docker Image
 
 on:
-  schedule:
-    - cron: "0 10 * * *" # everyday at 10am
   pull_request:
-    branches: ["latest"]
+    branches: [latest]
   push:
-    branches: ["latest"]
-    tags: ["v*.*.*"]
+    branches: [latest]
+    tags: ['v*.*.*']
+  schedule:
+    - cron: '0 10 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  platforms: linux/amd64,linux/arm64/v8,linux/arm/v7,linux/s390x,linux/ppc64le
+  IMAGE: beevelop/base
 
 jobs:
-  main:
-    runs-on: ubuntu-22.04
-    timeout-minutes: 20
-
-    permissions:
-      contents: read
-      packages: write
-      pull-requests: write
-      security-events: write
-      id-token: write
-      attestations: write
-
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
-      - name: Check out the repo
-        uses: actions/checkout@v7
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.head_ref || github.ref }}
+          persist-credentials: false
 
-      - name: Hadolint
-        uses: hadolint/hadolint-action@v3.5.0
+      - name: Lint the Dockerfile
+        uses: hadolint/hadolint-action@06be81baf89a55ffd0e24b8f04a4185738dd3387 # v3.5.0
         with:
-          dockerfile: ./Dockerfile
+          dockerfile: Dockerfile
           config: .github/hadolint.yaml
 
-      - name: Set imageName based on the repository name
-        id: step_one
-        run: |
-          imageName="${GITHUB_REPOSITORY/docker-/}"
-          echo $imageName
-          echo "imageName=$imageName" >> $GITHUB_ENV
-
-      - name: Docker meta
-        id: docker_meta
-        uses: docker/metadata-action@v6
-        with:
-          images: ${{ env.imageName }}
-
-      - name: Set up QEMU
-        uses: docker/setup-qemu-action@v4
-
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
-      - name: Login to DockerHub
-        if: ${{ github.event_name != 'pull_request' }}
-        uses: docker/login-action@v4.8.0
+      - name: Build test image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          load: true
+          platforms: linux/amd64
+          tags: winter-clean:test
+          cache-from: type=gha,scope=test
+          cache-to: type=gha,scope=test,mode=max,ignore-error=true
+          no-cache-filters: ${{ github.event_name == 'schedule' && 'base' || '' }}
+      - name: Test the image
+        run: |
+          docker run --rm winter-clean:test sh -ec '
+            . /etc/os-release
+            test "$VERSION_ID" = 26.04
+            test -s /etc/ssl/certs/ca-certificates.crt
+            test "$(locale charmap)" = UTF-8
+            test "$(date +%Z)" = UTC
+            test -z "${DEBIAN_FRONTEND+x}"
+          '
+
+  publish:
+    needs: validate
+    if: >-
+      github.actor != 'dependabot[bot]' &&
+      github.event_name != 'pull_request' &&
+      (github.ref == 'refs/heads/latest' ||
+        (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    permissions:
+      id-token: write
+      security-events: write
+      contents: read
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Generate labels and tags
+        id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ${{ env.IMAGE }}
+          flavor: latest=false
+          tags: |
+            type=raw,value=latest,enable=${{ github.ref == 'refs/heads/latest' }}
+            type=ref,event=tag
+            type=schedule,pattern=nightly
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+        with:
+          platforms: arm64,arm,s390x,ppc64le
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Log in to Docker Hub
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
-
-      - name: Build for PR
-        id: docker_build_pr
-        if: ${{ github.event_name == 'pull_request' }}
-        uses: docker/build-push-action@v7
+      - name: Build and publish
+        id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
-          file: ./Dockerfile
-          platforms: linux/amd64
-          push: false
-          pull: true
-          load: true
-          tags: |
-            ${{ steps.docker_meta.outputs.tags }}
-            ${{ env.imageName }}:pr-${{ github.event.number }}
-          labels: ${{ steps.docker_meta.outputs.labels }}
-
-      - name: Build and push
-        id: docker_build
-        if: ${{ github.event_name != 'pull_request' }}
-        uses: docker/build-push-action@v7
-        with:
-          context: .
-          file: ./Dockerfile
-          platforms: ${{ env.platforms }}
+          platforms: linux/amd64,linux/arm64,linux/arm/v7,linux/s390x,linux/ppc64le
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
           push: true
-          pull: true
-          tags: ${{ steps.docker_meta.outputs.tags }}
-          labels: ${{ steps.docker_meta.outputs.labels }}
-          attests: |
-            type=sbom
-            type=provenance,mode=max
+          sbom: true
+          provenance: mode=max
+          cache-from: |
+            type=gha,scope=test
+            type=gha,scope=publish
+          cache-to: type=gha,scope=publish,mode=max,ignore-error=true
+          no-cache-filters: ${{ github.event_name == 'schedule' && 'base' || '' }}
 
-
-
-
-
-      - name: Container Structure Tests
-        if: ${{ github.event_name == 'pull_request' }}
-        uses: plexsystems/container-structure-test-action@v0.3.0
-        with:
-          image: ${{ env.imageName }}:pr-${{ github.event.number }}
-          config: .github/cst.yaml
-
-      - name: Cosign install
-        if: ${{ github.event_name != 'pull_request' }}
-        uses: sigstore/cosign-installer@v3
-
-      - name: Sign image
-        if: ${{ github.event_name != 'pull_request' }}
+      - name: Sign the published digest
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - name: Sign with GitHub OIDC
         env:
-          COSIGN_EXPERIMENTAL: "true"
-        run: |
-          cosign sign --yes ${{ env.imageName }}@${{ steps.docker_build.outputs.digest }}
-
-      - name: Docker Scout
-        id: docker-scout-cves
-        if: ${{ github.event_name != 'pull_request' }}
-        uses: docker/scout-action@v1.29.0
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: cosign sign --yes "${IMAGE}@${DIGEST}"
+      - name: Scan the published digest
+        uses: docker/scout-action@b265cd48f8a1451d2680815b3e8dc4ed65ee16e7 # v1.30.0
         with:
           command: cves
           organization: beevelop
-          image: ${{ env.imageName }}:latest
-          to-latest: true
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          sarif-file: sarif.output.json
+          image: ${{ env.IMAGE }}@${{ steps.build.outputs.digest }}
+          sarif-file: scan.sarif
 
-      - name: Upload SARIF result
-        id: upload-sarif
-        if: ${{ github.event_name != 'pull_request' }}
-        uses: github/codeql-action/upload-sarif@v4.39.3
+      - name: Upload scan results
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
-          sarif_file: sarif.output.json
+          sarif_file: scan.sarif

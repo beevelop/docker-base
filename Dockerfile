@@ -1,9 +1,6 @@
-# hadolint ignore=DL3007
-FROM ubuntu:26.04
-
-# Build arguments for reproducible builds
-ARG SOURCE_DATE_EPOCH
-ARG BUILDKIT_SBOM_SCAN_CONTEXT=true
+# syntax=docker/dockerfile:1
+# check=error=true
+FROM ubuntu:26.04@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd AS base
 
 LABEL maintainer="hi@beevelop.com" \
       org.label-schema.schema-version="1.0" \
@@ -23,28 +20,15 @@ LABEL maintainer="hi@beevelop.com" \
       org.opencontainers.image.documentation="https://github.com/beevelop/docker-base/blob/latest/README.md" \
       org.opencontainers.image.source="https://github.com/beevelop/docker-base.git"
 
-# Environment variables for non-interactive installation
-ENV DEBIAN_FRONTEND=noninteractive \
-    TERM=xterm \
-    TZ=UTC
+ENV TERM=xterm TZ=UTC
 
-# Update and upgrade system packages
-# hadolint ignore=DL3008,DL3009
-RUN apt-get update \
+# Keep package metadata, upgrades and installation in one layer.
+RUN export DEBIAN_FRONTEND=noninteractive \
+    && apt-get update \
     && apt-get upgrade -y \
-    && apt-get install -y --no-install-recommends \
-        ca-certificates \
-        tzdata \
-    && ln -fs /usr/share/zoneinfo/$TZ /etc/localtime \
-    && dpkg-reconfigure -f noninteractive tzdata \
-    && apt-get clean \
-    && rm -rf /var/lib/apt/lists/* \
-    && rm -rf /tmp/* \
-    && rm -rf /var/tmp/*
-
-# Set up proper locale
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends locales \
+    && apt-get install -y --no-install-recommends ca-certificates locales tzdata \
+    && ln -sf "/usr/share/zoneinfo/${TZ}" /etc/localtime \
+    && dpkg-reconfigure tzdata \
     && locale-gen en_US.UTF-8 \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
@@ -52,7 +36,3 @@ RUN apt-get update \
 ENV LANG=en_US.UTF-8 \
     LANGUAGE=en_US:en \
     LC_ALL=en_US.UTF-8
-
-# Health check for base image validation
-HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
-    CMD [ "test", "-f", "/etc/os-release" ]

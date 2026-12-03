@@ -8,65 +8,53 @@
 ![CalVer](https://img.shields.io/badge/CalVer-YYYY.MM.MICRO-22bfda.svg?style=for-the-badge)
 [![Beevelop](https://img.shields.io/badge/-%20Made%20with%20%F0%9F%8D%AF%20by%20%F0%9F%90%9Dvelop-blue.svg?style=for-the-badge)](https://beevelop.com)
 
-![beevelop/base](https://raw.githubusercontent.com/beevelop/docker-base/master/icon.png?raw=true)
+# beevelop/base
 
-# Docker Ubuntu Base - Lightweight Development Foundation
+Ubuntu 26.04 LTS base image with CA certificates, UTC time zone data, and an `en_US.UTF-8` locale. It is published for `linux/amd64`, `linux/arm64`, `linux/arm/v7`, `linux/s390x`, and `linux/ppc64le`.
 
-> Minimal Ubuntu 26.04 LTS Docker image optimized for development workflows, CI/CD pipelines, and as a foundation for other containerized applications.
+## Use the image
 
-## Usage
-
-### Pull and Run
-
-```bash
-# Pull the latest release
-docker pull beevelop/base:v2025.08.4
-
-# Run interactively
-docker run --rm -it beevelop/base:v2025.08.4 bash
-
-# Build from source
-docker build -t beevelop/base github.com/beevelop/docker-base
+```sh
+docker pull beevelop/base:latest
+docker run --rm -it beevelop/base:latest bash
 ```
 
-### Use as Base Image
+Use a [release tag](https://github.com/beevelop/docker-base/releases) or an image digest for repeatable builds. The `latest` tag follows the default branch and `nightly` identifies scheduled builds.
 
-```Dockerfile
-FROM beevelop/base:v2025.08.4
+The base image defaults to root so downstream Dockerfiles can install packages. Create an application user before running your service.
 
-# Switch to non-root user (recommended)
+```dockerfile
+FROM beevelop/base:latest
+RUN useradd --create-home appuser
 USER appuser
 WORKDIR /home/appuser
 ```
 
-## Verification
+Set `DEBIAN_FRONTEND=noninteractive` on individual package installation commands when needed. Define a health check specific to the application in the derived image.
 
-```bash
-# Verify signature (requires cosign)
+## Build and verify
+
+```sh
+docker build --check .
+docker build -t beevelop/base:local .
+docker run --rm beevelop/base:local locale charmap
+```
+
+The [Docker Image workflow](https://github.com/beevelop/docker-base/actions/workflows/docker.yml) checks the Dockerfile and smoke-tests the native image before publishing. Release builds attach an SBOM and provenance, sign the published digest, and upload vulnerability scan results.
+
+To verify a rolling image with [Cosign](https://docs.sigstore.dev/cosign/):
+
+```sh
 cosign verify \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-  --certificate-identity-regexp "^https://github.com/beevelop/docker-base/" \
+  --certificate-identity https://github.com/beevelop/docker-base/.github/workflows/docker.yml@refs/heads/latest \
   beevelop/base:latest
 ```
 
----
+For a versioned image, use the corresponding tag and replace `refs/heads/latest` in the identity with `refs/tags/<release-tag>`.
 
-# All Docker images
+## Related images
 
-| Badge | Pulls | Build Status | Release Date | Release |
-| --- | --- | --- | --- | --- |
-| [![base](https://img.shields.io/badge/beevelop%2Fbase-grey?style=flat-square&logo=github)](https://github.com/beevelop/docker-base) | ![Docker Pulls](https://img.shields.io/docker/pulls/beevelop/base.svg?style=flat-square) | ![GitHub Workflow Status](https://img.shields.io/github/actions/workflow/status/beevelop/docker-base/docker.yml?style=flat-square) | ![GitHub Release Date](https://img.shields.io/github/release-date/beevelop/docker-base?style=flat-square) | ![GitHub release](https://img.shields.io/github/release/beevelop/docker-base.svg?style=flat-square) |
-| [![java](https://img.shields.io/badge/beevelop%2Fjava-grey?style=flat-square&logo=github)](https://github.com/beevelop/docker-java) | ![Docker Pulls](https://img.shields.io/docker/pulls/beevelop/java.svg?style=flat-square) | ![GitHub Workflow Status](https://img.shields.io/github/actions/workflow/status/beevelop/docker-java/docker.yml?style=flat-square) | ![GitHub Release Date](https://img.shields.io/github/release-date/beevelop/docker-java?style=flat-square) | ![GitHub release](https://img.shields.io/github/release/beevelop/docker-java.svg?style=flat-square) |
-| [![android](https://img.shields.io/badge/beevelop%2Fandroid-grey?style=flat-square&logo=github)](https://github.com/beevelop/docker-android) | ![Docker Pulls](https://img.shields.io/docker/pulls/beevelop/android.svg?style=flat-square) | ![GitHub Workflow Status](https://img.shields.io/github/actions/workflow/status/beevelop/docker-android/docker.yml?style=flat-square) | ![GitHub Release Date](https://img.shields.io/github/release-date/beevelop/docker-android?style=flat-square) | ![GitHub release](https://img.shields.io/github/release/beevelop/docker-android.svg?style=flat-square) |
-| [![android-nodejs](https://img.shields.io/badge/beevelop%2Fandroid_nodejs-grey?style=flat-square&logo=github)](https://github.com/beevelop/docker-android-nodejs) | ![Docker Pulls](https://img.shields.io/docker/pulls/beevelop/android-nodejs.svg?style=flat-square) | ![GitHub Workflow Status](https://img.shields.io/github/actions/workflow/status/beevelop/docker-android-nodejs/docker.yml?style=flat-square) | ![GitHub Release Date](https://img.shields.io/github/release-date/beevelop/docker-android-nodejs?style=flat-square) | ![GitHub release](https://img.shields.io/github/release/beevelop/docker-android-nodejs.svg?style=flat-square) |
-| [![cordova](https://img.shields.io/badge/beevelop%2Fcordova-grey?style=flat-square&logo=github)](https://github.com/beevelop/docker-cordova) | ![Docker Pulls](https://img.shields.io/docker/pulls/beevelop/cordova.svg?style=flat-square) | ![GitHub Workflow Status](https://img.shields.io/github/actions/workflow/status/beevelop/docker-cordova/docker.yml?style=flat-square) | ![GitHub Release Date](https://img.shields.io/github/release-date/beevelop/docker-cordova?style=flat-square) | ![GitHub release](https://img.shields.io/github/release/beevelop/docker-cordova.svg?style=flat-square) |
-| [![ionic](https://img.shields.io/badge/beevelop%2Fionic-grey?style=flat-square&logo=github)](https://github.com/beevelop/docker-ionic) | ![Docker Pulls](https://img.shields.io/docker/pulls/beevelop/ionic.svg?style=flat-square) | ![GitHub Workflow Status](https://img.shields.io/github/actions/workflow/status/beevelop/docker-ionic/docker.yml?style=flat-square) | ![GitHub Release Date](https://img.shields.io/github/release-date/beevelop/docker-ionic?style=flat-square) | ![GitHub release](https://img.shields.io/github/release/beevelop/docker-ionic.svg?style=flat-square) |
-| [![nginx-basic-auth](https://img.shields.io/badge/beevelop%2Fnginx_basic_auth-grey?style=flat-square&logo=github)](https://github.com/beevelop/docker-nginx-basic-auth) | ![Docker Pulls](https://img.shields.io/docker/pulls/beevelop/nginx-basic-auth.svg?style=flat-square) | ![GitHub Workflow Status](https://img.shields.io/github/actions/workflow/status/beevelop/docker-nginx-basic-auth/docker.yml?style=flat-square) | ![GitHub Release Date](https://img.shields.io/github/release-date/beevelop/docker-nginx-basic-auth?style=flat-square) | ![GitHub release](https://img.shields.io/github/release/beevelop/docker-nginx-basic-auth.svg?style=flat-square) |
+[Java](https://github.com/beevelop/docker-java), [Android](https://github.com/beevelop/docker-android), [Android + Node.js](https://github.com/beevelop/docker-android-nodejs), [Cordova](https://github.com/beevelop/docker-cordova), and [Ionic](https://github.com/beevelop/docker-ionic) build on this image directly or indirectly.
 
----
-
-![Beevelop's Docker Image Hierarchy](https://gist.githubusercontent.com/beevelop/b0cddab7209a683c77560d06ff00bc8e/raw/15429ee1d02e2c4dc019b760ca8c7ceff5911b82/hierarchy.png)
-
-### Use tags where possible, because
-
-![One does not simply use latest](https://i.imgflip.com/1fgwxr.jpg)
+[MIT license](LICENSE)
