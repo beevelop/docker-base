@@ -60,10 +60,6 @@ jobs:
             test -z "${DEBIAN_FRONTEND+x}"
           '
 
-      - name: Verify the Docker Scout CLI download
-        if: github.event_name == 'pull_request'
-        run: bash .github/scripts/docker-scout.sh version
-
   publish:
     needs: validate
     if: >-
@@ -127,11 +123,12 @@ jobs:
           DIGEST: ${{ steps.build.outputs.digest }}
         run: cosign sign --yes "${IMAGE}@${DIGEST}"
       - name: Scan the published digest
-        env:
-          DIGEST: ${{ steps.build.outputs.digest }}
-        run: |
-          bash .github/scripts/docker-scout.sh cves --org beevelop --platform linux/amd64 \
-            --format sarif --output scan.sarif "registry://${IMAGE}@${DIGEST}"
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ${{ env.IMAGE }}@${{ steps.build.outputs.digest }}
+          scanners: vuln
+          format: sarif
+          output: scan.sarif
 
       - name: Upload scan results
         uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
