@@ -1,6 +1,5 @@
 ignored:
-  - DL3008  # Pin versions - not needed for base image
+  - DL3008  # Use patched packages from the Ubuntu release repositories.
 
 trustedRegistries:
   - docker.io
-  - ghcr.io
