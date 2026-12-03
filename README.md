@@ -19,7 +19,7 @@ docker pull beevelop/base:latest
 docker run --rm -it beevelop/base:latest bash
 ```
 
-Use a [release tag](https://github.com/beevelop/docker-base/releases) or an image digest for repeatable builds. The `latest` tag follows the default branch and `nightly` identifies scheduled builds.
+Use a [release tag](https://github.com/beevelop/docker-base/releases) or an image digest for repeatable builds. Default-branch builds and versioned releases update `latest`. Scheduled builds also publish `nightly`.
 
 The base image defaults to root so downstream Dockerfiles can install packages. Create an application user before running your service.
 
@@ -51,7 +51,7 @@ cosign verify \
   beevelop/base:latest
 ```
 
-For a versioned image, use the corresponding tag and replace `refs/heads/latest` in the identity with `refs/tags/<release-tag>`.
+If the image was published from a version tag, verify that tag with the certificate identity ending in `refs/tags/<release-tag>`.
 
 ## Related images
 
