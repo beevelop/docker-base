@@ -5,6 +5,11 @@ updates:
     directory: "/"
     schedule:
       interval: "daily"
+    assignees:
+      - "beevelop"
+    commit-message:
+      prefix: "ci"
+      include: "scope"
     open-pull-requests-limit: 1
     groups:
       github-actions:
@@ -14,6 +19,11 @@ updates:
     directory: "/"
     schedule:
       interval: "daily"
+    assignees:
+      - "beevelop"
+    commit-message:
+      prefix: "build"
+      include: "scope"
     open-pull-requests-limit: 1
     groups:
       docker:
